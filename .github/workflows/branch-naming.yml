@@ -1,10 +1,10 @@
 name: Branch Naming Validation
 on:
+  # Trigger on branch creation (GitHub UI)
+  create:
+  # Trigger on all pushes (terminal/command line)
   push:
-    branches-ignore:
-      - main
-      - develop
-      - staging
+  # Trigger on pull requests
   pull_request:
     branches:
       - main
@@ -17,11 +17,30 @@ jobs:
     steps:
       - name: Validate branch naming convention
         run: |
-          # Extract branch name
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          # Extract branch name based on event type
+          if [ "${{ github.event_name }}" = "create" ]; then
+            # Branch created via GitHub UI
+            if [ "${{ github.ref_type }}" = "branch" ]; then
+              BRANCH_NAME="${{ github.ref_name }}"
+              echo "🌐 Branch created via GitHub UI: $BRANCH_NAME"
+            else
+              echo "⏭️ Tag creation detected, skipping validation"
+              exit 0
+            fi
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            # Pull request event
             BRANCH_NAME="${{ github.head_ref }}"
+            echo "🔀 Pull request from branch: $BRANCH_NAME"
           else
+            # Push event
             BRANCH_NAME="${{ github.ref_name }}"
+            echo "💻 Push to branch: $BRANCH_NAME"
+          fi
+          
+          # Skip validation for main branches
+          if [[ "$BRANCH_NAME" = "main" ]] || [[ "$BRANCH_NAME" = "develop" ]] || [[ "$BRANCH_NAME" = "staging" ]]; then
+            echo "✅ Main branch detected, skipping validation"
+            exit 0
           fi
           
           echo "🔍 Validating branch name: $BRANCH_NAME"
@@ -48,8 +67,13 @@ jobs:
             echo "• release/v1.2.0"
             echo ""
             echo "🔧 To fix:"
-            echo "1. Rename your branch: git branch -m $BRANCH_NAME <new-name>"
-            echo "2. Force push: git push origin <new-name> --force-with-lease"
-            echo "3. Update your PR to point to the new branch"
+            if [ "${{ github.event_name }}" = "create" ]; then
+              echo "1. Delete this branch from GitHub UI"
+              echo "2. Create a new branch with proper naming"
+            else
+              echo "1. Rename your branch: git branch -m $BRANCH_NAME <new-name>"
+              echo "2. Force push: git push origin <new-name> --force-with-lease"
+              echo "3. Delete old branch: git push origin --delete $BRANCH_NAME"
+            fi
             exit 1
           fi
