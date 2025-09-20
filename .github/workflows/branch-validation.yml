@@ -1,0 +1,75 @@
+name: Branch Naming Validation
+on:
+  create:
+  push:
+    branches-ignore:
+      - main
+      - develop
+      - staging
+
+jobs:
+  validate-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate branch name
+        uses: actions/github-script@v7
+        with:
+          script: |
+            // Get branch name from different event types
+            let branchName;
+            
+            if (context.eventName === 'create' && context.ref_type === 'branch') {
+              // Branch created via GitHub UI
+              branchName = context.ref;
+              console.log(`🌐 UI Branch creation detected: ${branchName}`);
+            } else if (context.eventName === 'push') {
+              // Branch pushed from terminal
+              branchName = context.ref.replace('refs/heads/', '');
+              console.log(`💻 Terminal branch push detected: ${branchName}`);
+            } else {
+              console.log('⏭️  Skipping validation (not a branch event)');
+              return;
+            }
+            
+            // Skip main branches
+            const mainBranches = ['main', 'develop', 'staging'];
+            if (mainBranches.includes(branchName)) {
+              console.log(`✅ Main branch detected: ${branchName}`);
+              return;
+            }
+            
+            // Validation patterns
+            const allowedPatterns = [
+              /^feature\/.+/,
+              /^release\/.+/,
+              /^hotfix\/.+/,
+              /^bugfix\/.+/
+            ];
+            
+            const isValid = allowedPatterns.some(pattern => pattern.test(branchName));
+            
+            if (!isValid) {
+              const errorMessage = `❌ Branch name "${branchName}" violates naming conventions.
+              
+            📋 Allowed patterns:
+            • feature/* - New feature development
+            • release/* - Release preparation and final testing
+            • hotfix/* - Critical production fixes
+            • bugfix/* - Non-critical bug fixes
+            
+            ✅ Valid examples:
+            • feature/user-authentication
+            • bugfix/login-validation
+            • hotfix/security-patch
+            • release/v1.2.0
+            
+            🔧 To fix this:
+            ${context.eventName === 'create' ? 
+              '1. Delete this branch from GitHub UI\n            2. Create a new branch with proper naming' : 
+              '1. Rename locally: git branch -m ' + branchName + ' <new-name>\n            2. Push the renamed branch'
+            }`;
+              
+              core.setFailed(errorMessage);
+            } else {
+              console.log(`✅ Branch name "${branchName}" is valid`);
+            }
